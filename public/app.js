@@ -6,6 +6,15 @@ const translations = {
 
 let language = localStorage.getItem('ps_language') || 'en';
 const tokenKey = 'ps_token';
+const publicSegment = '/public/';
+const publicSegmentIndex = window.location.pathname.indexOf(publicSegment);
+const projectPublicBase = publicSegmentIndex >= 0
+  ? window.location.pathname.substring(0, publicSegmentIndex) + '/public'
+  : '';
+
+function apiUrl(path) {
+  return projectPublicBase ? `${projectPublicBase}${path}` : path;
+}
 
 function applyTranslations() {
   document.documentElement.lang = language;
@@ -20,7 +29,7 @@ async function api(path, options = {}) {
   const headers = {'Content-Type':'application/json', ...(options.headers || {})};
   const token = localStorage.getItem(tokenKey);
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(path, {...options, headers});
+  const response = await fetch(apiUrl(path), {...options, headers});
   if (response.status === 401) {
     localStorage.removeItem(tokenKey);
     await loadView('login');
