@@ -31,7 +31,7 @@ async function api(path, options = {}) {
 }
 
 async function loadView(name) {
-  const response = await fetch(`/frontend/views/${name}.html`);
+  const response = await fetch(`../frontend/views/${name}.html`);
   if (!response.ok) throw new Error(`Unable to load ${name} view.`);
   document.querySelector('#spa-app').innerHTML = await response.text();
   applyTranslations();
