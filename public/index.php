@@ -144,7 +144,8 @@ foreach ($entities as $table => $columns) {
         $stmt->execute($values);
         Flight::json(['id' => (int) $db->lastInsertId()], 201);
     });
-    Flight::route("PUT /api/$table/@id", function (int $id) use ($db, $table, $columns) {
+    Flight::route("PUT /api/$table/@id", function ($id) use ($db, $table, $columns) {
+        $id = (int) $id;
         Flight::authenticate();
         Flight::authorize(['admin']);
         $jsonBody = json_decode(file_get_contents('php://input'), true);
@@ -164,7 +165,8 @@ foreach ($entities as $table => $columns) {
         $stmt->execute($values);
         Flight::json(['id' => $id]);
     });
-    Flight::route("DELETE /api/$table/@id", function (int $id) use ($db, $table) {
+    Flight::route("DELETE /api/$table/@id", function ($id) use ($db, $table) {
+        $id = (int) $id;
         Flight::authenticate();
         Flight::authorize(['admin']);
         $stmt = $db->prepare("DELETE FROM `$table` WHERE id = :id");
