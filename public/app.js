@@ -6,8 +6,7 @@ const translations = {
 
 let language = localStorage.getItem('ps_language') || 'en';
 const tokenKey = 'ps_token';
-const publicSegment = '/public/';
-const publicSegmentIndex = window.location.pathname.indexOf(publicSegment);
+const publicSegmentIndex = window.location.pathname.indexOf('/public');
 const projectPublicBase = publicSegmentIndex >= 0
   ? window.location.pathname.substring(0, publicSegmentIndex) + '/public'
   : '';
