@@ -108,6 +108,7 @@ Flight::route('POST /api/auth/register', function () use ($db) {
 });
 
 $entities = [
+    'users' => ['name', 'email', 'password', 'role'],
     'services' => ['name', 'description', 'price'],
     'locations' => ['name', 'address', 'city'],
     'orders' => ['user_id', 'service_id', 'location_id', 'date', 'status'],
@@ -117,7 +118,16 @@ $entities = [
 foreach ($entities as $table => $columns) {
     Flight::route("GET /api/$table", function () use ($db, $table) {
         Flight::authenticate();
+        if ($table === 'users') {
+            Flight::authorize(['admin']);
+        }
         $rows = $db->query("SELECT * FROM `$table` ORDER BY id DESC")->fetchAll();
+        if ($table === 'users') {
+            $rows = array_map(function (array $row) {
+                unset($row['password']);
+                return $row;
+            }, $rows);
+        }
         Flight::json($rows);
     });
     Flight::route("POST /api/$table", function () use ($db, $table, $columns) {
@@ -132,6 +142,9 @@ foreach ($entities as $table => $columns) {
         $stmt = $db->prepare("INSERT INTO `$table` ($fields) VALUES ($params)");
         $values = [];
         foreach ($allowed as $c) $values[$c] = $data[$c];
+        if ($table === 'users' && isset($values['password'])) {
+            $values['password'] = password_hash((string) $values['password'], PASSWORD_BCRYPT);
+        }
         $stmt->execute($values);
         Flight::json(['id' => (int) $db->lastInsertId()], 201);
     });
@@ -141,11 +154,17 @@ foreach ($entities as $table => $columns) {
         $jsonBody = json_decode(file_get_contents('php://input'), true);
         $data = is_array($jsonBody) ? $jsonBody : Flight::request()->data->getData();
         $allowed = array_values(array_filter($columns, fn($c) => array_key_exists($c, $data)));
+        if ($table === 'users' && isset($data['password']) && $data['password'] === '') {
+            $allowed = array_values(array_filter($allowed, fn($c) => $c !== 'password'));
+        }
         if (!$allowed)         Flight::halt(400, json_encode(['error' => 'Required data is missing.']));
         $sets = implode(', ', array_map(fn($c) => "`$c` = :$c", $allowed));
-        $stmt = $db->prepare("UPDATE `$table` SET $sets WHERE id = :id");
         $values = ['id' => $id];
         foreach ($allowed as $c) $values[$c] = $data[$c];
+        if ($table === 'users' && isset($values['password']) && $values['password'] !== '') {
+            $values['password'] = password_hash((string) $values['password'], PASSWORD_BCRYPT);
+        }
+        $stmt = $db->prepare("UPDATE `$table` SET $sets WHERE id = :id");
         $stmt->execute($values);
         Flight::json(['id' => $id]);
     });

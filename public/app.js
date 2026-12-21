@@ -76,8 +76,83 @@ function bindDashboard() {
     loadView('login');
   });
   document.querySelector('#map-search').addEventListener('click', searchMap);
+  if (localStorage.getItem('ps_role') === 'admin') {
+    document.querySelector('#admin-management').classList.remove('d-none');
+    document.querySelector('#entity-select').addEventListener('change', loadEntityTable);
+    document.querySelector('#entity-create').addEventListener('click', createEntityRecord);
+    loadEntityTable();
+  }
   loadServices();
   searchMap();
+}
+
+const entitySchemas = {
+  users: ['name', 'email', 'password', 'role'],
+  services: ['name', 'description', 'price'],
+  locations: ['name', 'address', 'city'],
+  orders: ['user_id', 'service_id', 'location_id', 'date', 'status'],
+  price_lists: ['name', 'item', 'price']
+};
+
+async function loadEntityTable() {
+  const entity = document.querySelector('#entity-select').value;
+  try {
+    const rows = await api(`/api/${entity}`);
+    const columns = entitySchemas[entity].filter(column => column !== 'password');
+    const header = ['id', ...columns].map(column => `<th>${escapeHtml(column)}</th>`).join('');
+    const body = rows.map(row => `
+      <tr>
+        ${['id', ...columns].map(column => `<td>${escapeHtml(String(row[column] ?? ''))}</td>`).join('')}
+        <td class="text-nowrap">
+          <button class="btn btn-sm btn-outline-dark entity-edit" data-id="${row.id}">Edit</button>
+          <button class="btn btn-sm btn-outline-danger entity-delete" data-id="${row.id}">Delete</button>
+        </td>
+      </tr>`).join('');
+    document.querySelector('#entity-table').innerHTML = `
+      <table class="table table-striped align-middle">
+        <thead><tr>${header}<th>Actions</th></tr></thead>
+        <tbody>${body}</tbody>
+      </table>`;
+    document.querySelectorAll('.entity-edit').forEach(button => button.addEventListener('click', () => editEntityRecord(button.dataset.id)));
+    document.querySelectorAll('.entity-delete').forEach(button => button.addEventListener('click', () => deleteEntityRecord(button.dataset.id)));
+  } catch (error) {
+    document.querySelector('#entity-table').textContent = error.message;
+  }
+}
+
+async function createEntityRecord() {
+  const entity = document.querySelector('#entity-select').value;
+  const schema = entitySchemas[entity].join(', ');
+  const input = prompt(`Enter JSON fields for ${entity} (${schema})`);
+  if (!input) return;
+  try {
+    await api(`/api/${entity}`, {method:'POST', body:input});
+    await loadEntityTable();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function editEntityRecord(id) {
+  const entity = document.querySelector('#entity-select').value;
+  const input = prompt(`Enter JSON fields to update ${entity} #${id}`);
+  if (!input) return;
+  try {
+    await api(`/api/${entity}/${id}`, {method:'PUT', body:input});
+    await loadEntityTable();
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function deleteEntityRecord(id) {
+  if (!confirm(`Delete ${document.querySelector('#entity-select').value} #${id}?`)) return;
+  try {
+    await api(`/api/${document.querySelector('#entity-select').value}/${id}`, {method:'DELETE'});
+    await loadEntityTable();
+  } catch (error) {
+    alert(error.message);
+  }
 }
 
 async function loadServices() {
