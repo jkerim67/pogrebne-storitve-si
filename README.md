@@ -21,7 +21,7 @@ Users, services, locations, orders and price lists. Orders reference users, serv
 2. Copy `backend/config/config.example.php` to `backend/config/config.php`.
 3. Set local database credentials and JWT secret.
 4. Run `composer install`.
-5. Run `php -S localhost:8000 -t public`.
+5. Run `php -S localhost:8000 -t public public/router.php`.
 6. Open `http://localhost:8000`.
 
 ## Test accounts

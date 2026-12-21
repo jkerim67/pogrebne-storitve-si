@@ -8,9 +8,9 @@
   <link href="/styles.css" rel="stylesheet">
 </head>
 <body>
-<nav class="navbar navbar-dark bg-dark">
+<nav class="navbar navbar-dark">
   <div class="container">
-    <span class="navbar-brand" data-i18n="appName"></span>
+    <span class="navbar-brand" data-i18n="appName">Funeral Services Slovenia</span>
     <div class="btn-group" aria-label="Language">
       <button class="btn btn-sm btn-outline-light language-button" data-language="en">EN</button>
       <button class="btn btn-sm btn-outline-light language-button" data-language="sl">SL</button>
@@ -18,43 +18,8 @@
     </div>
   </div>
 </nav>
-<main class="container py-4">
-  <section id="login-view" class="row justify-content-center">
-    <div class="col-md-5 card p-4">
-      <h1 data-i18n="login"></h1>
-      <form id="login-form">
-        <input class="form-control mb-2" name="email" type="email" required value="admin@example.si" aria-label="Email">
-        <input class="form-control mb-2" name="password" type="password" required value="Admin123!" aria-label="Password">
-        <button class="btn btn-dark w-100" data-i18n="login"></button>
-      </form>
-      <div id="login-error" class="text-danger mt-2"></div>
-    </div>
-  </section>
-  <section id="app-view" class="d-none">
-    <div class="d-flex justify-content-between mb-3">
-      <h1 data-i18n="dashboard"></h1>
-      <button id="logout" class="btn btn-outline-dark" data-i18n="logout"></button>
-    </div>
-    <div id="role-info" class="alert alert-secondary"></div>
-    <div class="row g-3">
-      <div class="col-md-6">
-        <div class="card p-3">
-          <h2 data-i18n="services"></h2>
-          <div id="services"></div>
-        </div>
-      </div>
-      <div class="col-md-6">
-        <div class="card p-3">
-          <h2 data-i18n="map"></h2>
-          <div class="input-group mb-2">
-            <input id="map-q" class="form-control" value="Ljubljana">
-            <button id="map-search" class="btn btn-primary" data-i18n="search"></button>
-          </div>
-          <div id="map-results"></div>
-        </div>
-      </div>
-    </div>
-  </section>
+<main class="container py-5">
+  <div id="spa-app" aria-live="polite">Loading...</div>
 </main>
 <script src="/app.js"></script>
 </body>
