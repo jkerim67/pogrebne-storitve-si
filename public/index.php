@@ -6,6 +6,9 @@ require_once __DIR__ . '/../vendor/autoload.php';
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 
+require_once __DIR__ . '/../backend/middleware/AuthMiddleware.php';
+require_once __DIR__ . '/../backend/middleware/RoleMiddleware.php';
+
 $config = require __DIR__ . '/../backend/config/config.php';
 $logDir = __DIR__ . '/../backend/logs';
 @mkdir($logDir, 0777, true);
@@ -28,24 +31,17 @@ try {
 
 Flight::set('flight.content_type', 'application/json');
 Flight::map('authenticate', function () use ($db, $config) {
-    $headers = function_exists('getallheaders') ? getallheaders() : [];
-    $authorization = $headers['Authorization'] ?? $headers['authorization'] ?? '';
-    if (!preg_match('/Bearer\s+(.*)$/i', $authorization, $matches)) {
+    $payload = AuthMiddleware::authenticate($config);
+    if (!$payload) {
         writeLog('error.log', '401 missing or invalid token');
         Flight::halt(401, json_encode(['error' => 'Authentication required.']));
     }
-    try {
-        $payload = JWT::decode($matches[1], new Key($config['jwt_secret'], 'HS256'));
-        Flight::set('user', (array) $payload);
-        return (array) $payload;
-    } catch (Throwable $e) {
-        writeLog('error.log', '401 invalid or expired token');
-        Flight::halt(401, json_encode(['error' => 'Session is invalid or expired.']));
-    }
+    Flight::set('user', $payload);
+    return $payload;
 });
 Flight::map('authorize', function (array $roles) {
     $user = Flight::get('user');
-    if (!$user || !in_array($user['role'] ?? '', $roles, true)) {
+    if (!$user || !RoleMiddleware::isAuthorized($user, $roles)) {
         writeLog('error.log', '403 insufficient role');
         Flight::halt(403, json_encode(['error' => 'Insufficient permissions for this operation.']));
     }
