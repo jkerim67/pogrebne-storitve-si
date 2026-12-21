@@ -1,31 +1,36 @@
-# Pogrebne storitve Slovenija
+# Funeral Services Slovenia
 
-SPA aplikacija za upravljanje pogrebnimi storitvami, ceniki, lokacijami, naročili in uporabniki.
+A full-stack single-page application for funeral service management, with English backend documentation and a trilingual SPA (English, Slovenian, Bosnian).
 
-## Tehnologije
-- PHP 8, FlightPHP
-- MySQL/MariaDB preko PDO
-- JWT avtentikacija
-- HTML, CSS, JavaScript, Bootstrap
-- OpenStreetMap Nominatim (externi API)
+## Technology stack
+- PHP 8 and FlightPHP
+- MySQL/MariaDB and PDO
+- JWT authentication
+- HTML, CSS, JavaScript and Bootstrap
+- OpenStreetMap Nominatim external API
 
-## Namestitev
-1. Uvozi `database/schema.sql` v MySQL.
-2. Kopiraj `backend/config/config.example.php` v `backend/config/config.php`.
-3. Nastavi podatke za bazo in JWT tajni ključ.
-4. Namesti odvisnosti: `composer install`.
-5. Zaženi strežnik: `php -S localhost:8000 -t public`.
-6. Odpri `http://localhost:8000`.
+## Entities
+Users, services, locations, orders and price lists. Orders reference users, services and locations.
 
-## Testni uporabniki
-- admin / `Admin123!`
-- uporabnik / `User123!`
+## Roles
+- Admin: full CRUD access to protected entities.
+- User: restricted/read access according to authorization middleware.
 
-## Entitete
-Uporabniki, storitve, lokacije, naročila in ceniki. Naročilo je povezano z uporabnikom, storitvijo in lokacijo.
+## Local setup
+1. Import `database/schema.sql`.
+2. Copy `backend/config/config.example.php` to `backend/config/config.php`.
+3. Set local database credentials and JWT secret.
+4. Run `composer install`.
+5. Run `php -S localhost:8000 -t public`.
+6. Open `http://localhost:8000`.
 
-## Dokumentacija
+## Test accounts
+- Admin: `admin@example.si` / `Admin123!`
+- User: `user@example.si` / `User123!`
+
+## API documentation
 - OpenAPI: `docs/openapi.yaml`
-- Swagger UI: `http://localhost:8000/swagger`
-- AI navodila: `AGENTS.md`
-- AI dnevnik: `docs/AI_LOG.md`
+- Swagger UI: `http://localhost:8000/swagger.html`
+
+## Repository structure
+Backend follows routes/services/DAO/middleware/config/logs separation. Frontend MVC service files communicate with the backend; views do not contain direct AJAX calls in the final MVC structure.

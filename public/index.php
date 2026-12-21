@@ -32,7 +32,7 @@ Flight::map('authenticate', function () use ($db, $config) {
     $authorization = $headers['Authorization'] ?? $headers['authorization'] ?? '';
     if (!preg_match('/Bearer\s+(.*)$/i', $authorization, $matches)) {
         writeLog('error.log', '401 missing or invalid token');
-        Flight::halt(401, json_encode(['error' => 'Potrebna je prijava.']));
+        Flight::halt(401, json_encode(['error' => 'Authentication required.']));
     }
     try {
         $payload = JWT::decode($matches[1], new Key($config['jwt_secret'], 'HS256'));
@@ -40,14 +40,14 @@ Flight::map('authenticate', function () use ($db, $config) {
         return (array) $payload;
     } catch (Throwable $e) {
         writeLog('error.log', '401 invalid or expired token');
-        Flight::halt(401, json_encode(['error' => 'Seja ni veljavna ali je potekla.']));
+        Flight::halt(401, json_encode(['error' => 'Session is invalid or expired.']));
     }
 });
 Flight::map('authorize', function (array $roles) {
     $user = Flight::get('user');
     if (!$user || !in_array($user['role'] ?? '', $roles, true)) {
         writeLog('error.log', '403 insufficient role');
-        Flight::halt(403, json_encode(['error' => 'Ni dovoljenj za to operacijo.']));
+        Flight::halt(403, json_encode(['error' => 'Insufficient permissions for this operation.']));
     }
 });
 
@@ -56,7 +56,7 @@ Flight::before('start', function () {
 });
 Flight::map('error', function (Throwable $error) {
     writeLog('error.log', get_class($error) . ': ' . $error->getMessage());
-    Flight::halt(500, json_encode(['error' => 'Notranja napaka strežnika.']));
+    Flight::halt(500, json_encode(['error' => 'Internal server error.']));
 });
 
 Flight::route('GET /api/health', function () {
@@ -64,13 +64,15 @@ Flight::route('GET /api/health', function () {
 });
 
 Flight::route('POST /api/auth/login', function () use ($db, $config) {
-    $body = Flight::request()->data;
+    $jsonBody = json_decode(file_get_contents('php://input'), true);
+    $body = is_array($jsonBody) ? $jsonBody : Flight::request()->data->getData();
+    writeLog('info.log', 'login type=' . Flight::request()->type . ' body=' . Flight::request()->getBody() . ' keys=' . implode(',', array_keys($body)));
     $stmt = $db->prepare('SELECT * FROM users WHERE email = :email');
     $stmt->execute(['email' => (string) ($body['email'] ?? '')]);
     $user = $stmt->fetch();
     if (!$user || !password_verify((string) ($body['password'] ?? ''), $user['password'])) {
         writeLog('error.log', 'failed login ' . (string) ($body['email'] ?? ''));
-        Flight::halt(401, json_encode(['error' => 'Napačni podatki za prijavo.']));
+        Flight::halt(401, json_encode(['error' => 'Invalid login credentials.']));
     }
     $now = time();
     $token = JWT::encode([
@@ -83,6 +85,26 @@ Flight::route('POST /api/auth/login', function () use ($db, $config) {
     ], $config['jwt_secret'], 'HS256');
     writeLog('info.log', 'successful login user=' . $user['id'] . ' role=' . $user['role']);
     Flight::json(['token' => $token, 'role' => $user['role'], 'name' => $user['name']]);
+});
+
+Flight::route('POST /api/auth/register', function () use ($db) {
+    $jsonBody = json_decode(file_get_contents('php://input'), true);
+    $body = is_array($jsonBody) ? $jsonBody : Flight::request()->data->getData();
+    $name = trim((string) ($body['name'] ?? ''));
+    $email = strtolower(trim((string) ($body['email'] ?? '')));
+    $password = (string) ($body['password'] ?? '');
+    if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8) {
+        Flight::halt(400, json_encode(['error' => 'Name, valid email and password of at least 8 characters are required.']));
+    }
+    $stmt = $db->prepare('SELECT id FROM users WHERE email = :email');
+    $stmt->execute(['email' => $email]);
+    if ($stmt->fetch()) {
+        Flight::halt(409, json_encode(['error' => 'Email is already registered.']));
+    }
+    $stmt = $db->prepare('INSERT INTO users(name,email,password,role) VALUES (:name,:email,:password,:role)');
+    $stmt->execute(['name' => $name, 'email' => $email, 'password' => password_hash($password, PASSWORD_BCRYPT), 'role' => 'user']);
+    writeLog('info.log', 'successful registration email=' . $email);
+    Flight::json(['id' => (int) $db->lastInsertId()], 201);
 });
 
 $entities = [
@@ -101,9 +123,10 @@ foreach ($entities as $table => $columns) {
     Flight::route("POST /api/$table", function () use ($db, $table, $columns) {
         Flight::authenticate();
         Flight::authorize(['admin']);
-        $data = (array) Flight::request()->data;
+        $jsonBody = json_decode(file_get_contents('php://input'), true);
+        $data = is_array($jsonBody) ? $jsonBody : Flight::request()->data->getData();
         $allowed = array_values(array_filter($columns, fn($c) => array_key_exists($c, $data)));
-        if (!$allowed) Flight::halt(400, json_encode(['error' => 'Manjkajo podatki.']));
+        if (!$allowed)         Flight::halt(400, json_encode(['error' => 'Required data is missing.']));
         $fields = implode(', ', array_map(fn($c) => "`$c`", $allowed));
         $params = implode(', ', array_map(fn($c) => ":$c", $allowed));
         $stmt = $db->prepare("INSERT INTO `$table` ($fields) VALUES ($params)");
@@ -115,9 +138,10 @@ foreach ($entities as $table => $columns) {
     Flight::route("PUT /api/$table/@id", function (int $id) use ($db, $table, $columns) {
         Flight::authenticate();
         Flight::authorize(['admin']);
-        $data = (array) Flight::request()->data;
+        $jsonBody = json_decode(file_get_contents('php://input'), true);
+        $data = is_array($jsonBody) ? $jsonBody : Flight::request()->data->getData();
         $allowed = array_values(array_filter($columns, fn($c) => array_key_exists($c, $data)));
-        if (!$allowed) Flight::halt(400, json_encode(['error' => 'Manjkajo podatki.']));
+        if (!$allowed)         Flight::halt(400, json_encode(['error' => 'Required data is missing.']));
         $sets = implode(', ', array_map(fn($c) => "`$c` = :$c", $allowed));
         $stmt = $db->prepare("UPDATE `$table` SET $sets WHERE id = :id");
         $values = ['id' => $id];
@@ -145,7 +169,7 @@ Flight::route('GET /api/external/locations', function () {
     curl_close($ch);
     if ($response === false || $status >= 400) {
         writeLog('error.log', 'External API failed status=' . $status);
-        Flight::halt(502, json_encode(['error' => 'Zunanji zemljevid trenutno ni dosegljiv.']));
+        Flight::halt(502, json_encode(['error' => 'The external location service is currently unavailable.']));
     }
     writeLog('info.log', 'External API Nominatim query=' . $query . ' status=' . $status);
     Flight::json(json_decode($response, true));

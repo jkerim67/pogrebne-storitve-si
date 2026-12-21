@@ -1,15 +1,15 @@
 # AGENTS.md
 
-## Projekt
-Pogrebne storitve Slovenija je PHP/FlightPHP REST SPA aplikacija.
+## Project
+Funeral Services Slovenia is a PHP/FlightPHP REST SPA application.
 
-## Pravila
-- Backend in frontend morata biti ločena.
-- Frontend uporablja AJAX in ne sme vsebovati neposrednih SQL/PDO klicev.
-- REST backend mora biti FlightPHP + PDO.
-- Rute kličejo service sloj, service kliče DAO.
-- Tajni podatki ostanejo izven Git repozitorija.
-- Uporabljaj pripravljene PDO izjave.
-- Ne izpostavljaj SQL, poti datotek ali stack traceov.
-- Odgovori API-ja morajo biti JSON z ustreznimi statusi.
-- UI mora ostati Slovenian.
+## Rules
+- Keep frontend and backend separated.
+- Backend documentation and technical messages must be English.
+- Visible SPA content must support English, Slovenian and Bosnian.
+- REST backend must use FlightPHP and PDO.
+- Routes call service classes; services call DAO classes.
+- Never commit secrets, configuration with secrets, logs or vendor.
+- Use prepared PDO statements.
+- Never expose SQL, file paths or stack traces.
+- API responses must be JSON with appropriate status codes.
