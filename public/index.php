@@ -1,0 +1,161 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../vendor/autoload.php';
+
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+
+$config = require __DIR__ . '/../backend/config/config.php';
+$logDir = __DIR__ . '/../backend/logs';
+@mkdir($logDir, 0777, true);
+function writeLog(string $file, string $message): void
+{
+    global $logDir;
+    file_put_contents("$logDir/$file", '[' . date('Y-m-d H:i:s') . '] ' . $message . PHP_EOL, FILE_APPEND);
+}
+
+$dsn = "mysql:host={$config['db']['host']};port={$config['db']['port']};dbname={$config['db']['name']};charset=utf8mb4";
+$db = null;
+try {
+    $db = new PDO($dsn, $config['db']['user'], $config['db']['pass'], [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+} catch (Throwable $error) {
+    writeLog('error.log', 'Database connection failed: ' . $error->getMessage());
+}
+
+Flight::set('flight.content_type', 'application/json');
+Flight::map('authenticate', function () use ($db, $config) {
+    $headers = function_exists('getallheaders') ? getallheaders() : [];
+    $authorization = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+    if (!preg_match('/Bearer\s+(.*)$/i', $authorization, $matches)) {
+        writeLog('error.log', '401 missing or invalid token');
+        Flight::halt(401, json_encode(['error' => 'Potrebna je prijava.']));
+    }
+    try {
+        $payload = JWT::decode($matches[1], new Key($config['jwt_secret'], 'HS256'));
+        Flight::set('user', (array) $payload);
+        return (array) $payload;
+    } catch (Throwable $e) {
+        writeLog('error.log', '401 invalid or expired token');
+        Flight::halt(401, json_encode(['error' => 'Seja ni veljavna ali je potekla.']));
+    }
+});
+Flight::map('authorize', function (array $roles) {
+    $user = Flight::get('user');
+    if (!$user || !in_array($user['role'] ?? '', $roles, true)) {
+        writeLog('error.log', '403 insufficient role');
+        Flight::halt(403, json_encode(['error' => 'Ni dovoljenj za to operacijo.']));
+    }
+});
+
+Flight::before('start', function () {
+    writeLog('info.log', $_SERVER['REQUEST_METHOD'] . ' ' . ($_SERVER['REQUEST_URI'] ?? '') . ' ' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+});
+Flight::map('error', function (Throwable $error) {
+    writeLog('error.log', get_class($error) . ': ' . $error->getMessage());
+    Flight::halt(500, json_encode(['error' => 'Notranja napaka strežnika.']));
+});
+
+Flight::route('GET /api/health', function () {
+    Flight::json(['status' => 'ok']);
+});
+
+Flight::route('POST /api/auth/login', function () use ($db, $config) {
+    $body = Flight::request()->data;
+    $stmt = $db->prepare('SELECT * FROM users WHERE email = :email');
+    $stmt->execute(['email' => (string) ($body['email'] ?? '')]);
+    $user = $stmt->fetch();
+    if (!$user || !password_verify((string) ($body['password'] ?? ''), $user['password'])) {
+        writeLog('error.log', 'failed login ' . (string) ($body['email'] ?? ''));
+        Flight::halt(401, json_encode(['error' => 'Napačni podatki za prijavo.']));
+    }
+    $now = time();
+    $token = JWT::encode([
+        'iss' => $config['jwt_issuer'],
+        'iat' => $now,
+        'exp' => $now + 3600,
+        'sub' => (string) $user['id'],
+        'role' => $user['role'],
+        'name' => $user['name'],
+    ], $config['jwt_secret'], 'HS256');
+    writeLog('info.log', 'successful login user=' . $user['id'] . ' role=' . $user['role']);
+    Flight::json(['token' => $token, 'role' => $user['role'], 'name' => $user['name']]);
+});
+
+$entities = [
+    'services' => ['name', 'description', 'price'],
+    'locations' => ['name', 'address', 'city'],
+    'orders' => ['user_id', 'service_id', 'location_id', 'date', 'status'],
+    'price_lists' => ['name', 'item', 'price'],
+];
+
+foreach ($entities as $table => $columns) {
+    Flight::route("GET /api/$table", function () use ($db, $table) {
+        Flight::authenticate();
+        $rows = $db->query("SELECT * FROM `$table` ORDER BY id DESC")->fetchAll();
+        Flight::json($rows);
+    });
+    Flight::route("POST /api/$table", function () use ($db, $table, $columns) {
+        Flight::authenticate();
+        Flight::authorize(['admin']);
+        $data = (array) Flight::request()->data;
+        $allowed = array_values(array_filter($columns, fn($c) => array_key_exists($c, $data)));
+        if (!$allowed) Flight::halt(400, json_encode(['error' => 'Manjkajo podatki.']));
+        $fields = implode(', ', array_map(fn($c) => "`$c`", $allowed));
+        $params = implode(', ', array_map(fn($c) => ":$c", $allowed));
+        $stmt = $db->prepare("INSERT INTO `$table` ($fields) VALUES ($params)");
+        $values = [];
+        foreach ($allowed as $c) $values[$c] = $data[$c];
+        $stmt->execute($values);
+        Flight::json(['id' => (int) $db->lastInsertId()], 201);
+    });
+    Flight::route("PUT /api/$table/@id", function (int $id) use ($db, $table, $columns) {
+        Flight::authenticate();
+        Flight::authorize(['admin']);
+        $data = (array) Flight::request()->data;
+        $allowed = array_values(array_filter($columns, fn($c) => array_key_exists($c, $data)));
+        if (!$allowed) Flight::halt(400, json_encode(['error' => 'Manjkajo podatki.']));
+        $sets = implode(', ', array_map(fn($c) => "`$c` = :$c", $allowed));
+        $stmt = $db->prepare("UPDATE `$table` SET $sets WHERE id = :id");
+        $values = ['id' => $id];
+        foreach ($allowed as $c) $values[$c] = $data[$c];
+        $stmt->execute($values);
+        Flight::json(['id' => $id]);
+    });
+    Flight::route("DELETE /api/$table/@id", function (int $id) use ($db, $table) {
+        Flight::authenticate();
+        Flight::authorize(['admin']);
+        $stmt = $db->prepare("DELETE FROM `$table` WHERE id = :id");
+        $stmt->execute(['id' => $id]);
+        Flight::json(['deleted' => $id]);
+    });
+}
+
+Flight::route('GET /api/external/locations', function () {
+    Flight::authenticate();
+    $query = trim((string) ($_GET['q'] ?? 'Ljubljana'));
+    $url = 'https://nominatim.openstreetmap.org/search?' . http_build_query(['q' => $query, 'format' => 'json', 'limit' => 5]);
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_USERAGENT => 'PogrebneStoritveSI/1.0']);
+    $response = curl_exec($ch);
+    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($response === false || $status >= 400) {
+        writeLog('error.log', 'External API failed status=' . $status);
+        Flight::halt(502, json_encode(['error' => 'Zunanji zemljevid trenutno ni dosegljiv.']));
+    }
+    writeLog('info.log', 'External API Nominatim query=' . $query . ' status=' . $status);
+    Flight::json(json_decode($response, true));
+});
+
+Flight::route('GET /swagger', function () {
+    Flight::redirect('/swagger.html');
+});
+Flight::route('GET /', function () {
+    readfile(__DIR__ . '/index.html');
+});
+
+Flight::start();

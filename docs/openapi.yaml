@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: Pogrebne storitve API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8000
+paths:
+  /api/auth/login:
+    post:
+      summary: Prijava
+      responses:
+        '200': { description: JWT token }
+  /api/services:
+    get:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Seznam storitev }
+    post:
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Ustvarjeno }
+  /api/external/locations:
+    get:
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+      responses:
+        '200': { description: Rezultati Nominatim }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
